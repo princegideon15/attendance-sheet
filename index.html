@@ -1209,7 +1209,7 @@ async function offRefresh(){
  b.firstElementChild&&b.firstElementChild.remove();b.insertAdjacentHTML('afterbegin',svg(on?'wifi':'wifi-off'));
  const st=$('#offStat');st.classList.toggle('ok',ready);
  st.textContent=(ready?(isFile?'✓ This saved copy works offline. Everything is built in.':'✓ Offline mode is on. You can reopen this page without internet.'):'Offline mode is not enabled yet.')+(on?'':' · You are offline right now.');
- $('#offEnable').hidden=isFile||ready&&!swOK();$('#offEnable').textContent=ready?'Offline mode is on':'Enable offline mode';$('#offEnable').disabled=ready;
+ $('#offEnable').hidden=isFile||!swOK();$('#offEnable').textContent=ready?'Turn off offline mode':'Enable offline mode';$('#offEnable').classList.toggle('primary',!ready);$('#offEnable').disabled=false;
  $('#offSave').hidden=false;
  $('#offHint').textContent=isFile?'You opened a saved file, so no setup is needed.':(swOK()?'':'This link can’t cache itself for offline use. Download the offline copy and open that file instead.');
  return ready;
@@ -1247,7 +1247,15 @@ async function offSave(){
 }
 $('#offl').onclick=async()=>{await offRefresh();$('#offd').showModal()};
 $('#offClose').onclick=()=>$('#offd').close();
-$('#offEnable').onclick=offEnable;$('#offSave').onclick=offSave;
+async function offDisable(){
+ const h=$('#offHint');h.textContent='Turning off…';
+ try{
+  const regs=await navigator.serviceWorker.getRegistrations();await Promise.all(regs.map(r=>r.unregister()));
+  await caches.delete(OFF_CACHE);try{localStorage.removeItem('nstw-offline')}catch(e){}
+  await offRefresh();h.textContent='Offline mode is off. Your saved entries are not affected.';toast('Offline mode is off','');
+ }catch(e){console.error(e);h.textContent='Could not turn it off. Please try again.'}
+}
+$('#offEnable').onclick=async()=>{(await offReady())?offDisable():offEnable()};$('#offSave').onclick=offSave;
 addEventListener('offline',()=>{offRefresh();toast('You are offline. Everything still works and is saved on this device.','')});
 addEventListener('online',()=>{offRefresh();toast('Back online','ok')});
 (async()=>{try{if(swOK()&&localStorage.getItem('nstw-offline')==='1')await navigator.serviceWorker.register('sw.js')}catch(e){}offRefresh()})();
