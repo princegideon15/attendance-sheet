@@ -437,7 +437,7 @@ body{margin:0;font:15px/1.5 Inter,Roboto,system-ui,sans-serif;background:var(--b
 :root[data-theme="light"]{color-scheme:light}:root[data-theme="dark"]{color-scheme:dark}
 .strip{height:8px;background:var(--primary)}
 :root[data-brand="nstw"] .strip{background:repeating-linear-gradient(90deg,rgb(var(--t1)) 0 48px,rgb(var(--t2)) 48px 72px,rgb(var(--t3)) 72px 120px,rgb(var(--t4)) 120px 144px)}
-header{position:relative;z-index:40;background:var(--surface);border-bottom:1px solid var(--border);margin-bottom:16px}
+header{position:relative;z-index:45;background:var(--surface);border-bottom:1px solid var(--border);margin-bottom:16px}
 .wrap{width:100%;max-width:1600px;margin:0 auto;padding:0 24px}
 .top{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:10px;padding:16px 24px;position:relative}
 .org{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
@@ -561,7 +561,7 @@ body{min-height:100vh}
 .btn.del{color:#b91c1c}.btn.del:hover{background:#fee2e2}:root[data-theme="dark"] .btn.del{color:#fca5a5}:root[data-theme="dark"] .btn.del:hover{background:#450a0a}/* NSTW 2026 glass theme */
 :root[data-brand="nstw"][data-theme="light"]{--bg:rgb(var(--tbgl));--surface:rgba(255,255,255,.62);--border:rgba(255,255,255,.8);--row:rgba(255,255,255,.5);--shadow:0 10px 30px rgb(var(--t3) / .16),0 2px 6px rgb(var(--t1) / .08);--primary-soft:rgb(var(--t2) / .3);--text:#1b1410;--muted:#4a3f3a;--glass-in:rgba(255,255,255,.7);--solid:rgba(255,255,255,.9)}
 :root[data-brand="nstw"][data-theme="dark"]{--bg:rgb(var(--tbgd));--surface:rgb(var(--tsd) / .55);--border:rgba(255,255,255,.14);--row:rgba(255,255,255,.07);--shadow:0 10px 30px rgba(0,0,0,.45);--primary-soft:rgb(var(--t2) / .22);--text:#f6efe9;--muted:#d7c9c0;--glass-in:rgba(255,255,255,.08);--solid:rgb(var(--tsd) / .94)}
-:root[data-brand="nstw"] body{background-color:var(--bg);background-attachment:fixed;background-image:radial-gradient(460px 460px at 0% 0%,rgb(var(--t2) / .6),transparent 70%),radial-gradient(560px 560px at 100% 8%,rgb(var(--t3) / .45),transparent 70%),radial-gradient(560px 560px at 92% 100%,rgb(var(--t1) / .45),transparent 70%),radial-gradient(460px 460px at 0% 100%,rgb(var(--t4) / .55),transparent 70%),repeating-linear-gradient(135deg,rgb(var(--t1) / .06) 0 2px,transparent 2px 30px)}
+:root[data-brand="nstw"] body{background-color:var(--bg);background-attachment:fixed;background-image:radial-gradient(460px 460px at 0% 0%,rgb(var(--t2) / .6),transparent 70%),radial-gradient(560px 560px at 100% 8%,rgb(var(--t3) / .45),transparent 70%),radial-gradient(560px 560px at 92% 100%,rgb(var(--t1) / .45),transparent 70%),radial-gradient(460px 460px at 0% 100%,rgb(var(--t4) / .55),transparent 70%)}
 :root[data-brand="nstw"] .card,:root[data-brand="nstw"] header{background:var(--surface);-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);border:1px solid var(--border);box-shadow:var(--shadow)}
 :root[data-brand="nstw"] .card{border-radius:22px;overflow:hidden}
 :root[data-brand="nstw"] header{border-radius:0 0 28px 28px;border-top:0}
@@ -847,7 +847,8 @@ button,button,.tab,.badge{-webkit-tap-highlight-color:transparent}
 #savedPop p{margin:0;color:var(--muted);font-size:14.5px;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){#savedPop,#savedPop .sp{transition:none}}
 /* theme menu + dialog */
-#thMenu{min-width:270px;right:0;left:auto}
+#thMenu{min-width:270px;right:0;left:auto;background:#fff;-webkit-backdrop-filter:none;backdrop-filter:none}
+:root[data-theme="dark"] #thMenu{background:rgb(var(--tsd))}
 .ddm.thm .throw{display:flex;align-items:center;gap:2px}
 .ddm.thm button{flex-direction:row;align-items:center;gap:10px}
 .ddm.thm .thmain{flex:1;min-width:0}
@@ -1966,7 +1967,7 @@ const ADMIN=[
  {tab:'att',sel:'.tabs',title:'Tabs',body:'Attendee is for check-in. Summary is for the list, backup, import and PDF. The badge counts all entries.'},
  {tab:'att',sel:'#af',title:'Attendee tab · Check-in form',body:'Work top to bottom: START HERE, then NEXT, shows the next field.\n{user} Full name, {school} school, age and {users} gender are all required. For school, type to search or choose “Use …” to keep your own text.'},
  {tab:'att',sel:'#fAge',title:'Age',body:'Type the attendee’s age in years, for example 16. This field is required.'},
- {tab:'att',sel:'#fSex',title:'Gender',body:'Choose Male or Female. The PDF lists it in its Sex column and totals each page.'},
+ {tab:'att',sel:'#fSex',title:'Gender',body:'Choose Male or Female. It is counted in the totals and on each PDF page.'},
  {tab:'att',sel:['#pad','#sigsub'],title:'Sign and submit',body:'{pen} Sign in the box, then press Submit. {eraser} Clear redoes the signature.\n{done} The form clears for the next person, and the sheet auto-backs up every 50 entries.'},
  {tab:'att',sel:'.acounts',title:'Live counts',body:'Running totals stay in view while people check in.'},
  {tab:'sum',sel:['.stats','#q'],title:'Summary tab · Totals and search',body:'{chart} See totals at a glance.\n{search} Search the list by name or school.'},
