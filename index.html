@@ -887,6 +887,12 @@ button,button,.tab,.badge{-webkit-tap-highlight-color:transparent}
 .offlist{margin:0 0 14px;padding-left:20px;color:var(--muted);font-size:14px;line-height:1.55}
 .offacts{display:flex;flex-wrap:wrap;gap:10px}
 .offhint{color:var(--muted);font-size:13px;margin:10px 0 0;min-height:18px}
+
+/* editable age cell */
+.agecell{cursor:text;border-radius:8px;transition:background-color .15s}
+.agecell:hover{background:var(--primary-soft)}
+.agecell:focus-visible{outline:2px solid var(--primary);outline-offset:-2px}
+.ageedit{width:70px;min-height:36px;padding:4px 8px;font:inherit;text-align:center;border-radius:8px}
 </style>
 </head>
 <body>
@@ -1176,18 +1182,38 @@ function render(){
  rows.forEach((r,i)=>{
   if(i%15===0)b.insertAdjacentHTML('beforeend',`<tr class="sheetbreak"><td colspan="7">Sheet ${i/15+1}</td></tr>`);
   const tr=document.createElement('tr');tr.dataset.i=i;if(!r.sig)tr.className='pend';
-  tr.innerHTML=`<td class="no">${i+1}</td><td>${esc(r.name)}</td><td>${esc(r.school)}</td><td>${esc(estAge(r))||'—'}</td><td>${esc(r.sex)}</td><td>${r.sig?`<img class="sigthumb" src="${r.sig}" alt="Signature of ${esc(r.name)}">`:''}</td><td><button class="btn icon del" data-del aria-label="Remove entry ${i+1}" title="Remove">${svg('trash')}</button></td>`;
+  tr.innerHTML=`<td class="no">${i+1}</td><td>${esc(r.name)}</td><td>${esc(r.school)}</td><td class="agecell" tabindex="0" role="button" title="Click to edit age" aria-label="Edit age for ${esc(r.name)}">${esc(estAge(r))||'—'}</td><td>${esc(r.sex)}</td><td>${r.sig?`<img class="sigthumb" src="${r.sig}" alt="Signature of ${esc(r.name)}">`:''}</td><td><button class="btn icon del" data-del aria-label="Remove entry ${i+1}" title="Remove">${svg('trash')}</button></td>`;
   b.appendChild(tr);
  });
  filter();stats();icons();
 }
-/* Older entries may hold a grade or high-school year instead of an age; show an estimated age as a plain number (typical Philippine school age: Grade 1 = 6 ... Grade 12 = 17; 1st-4th year HS = Grade 7-10 = 12-15) */
+/* Estimated ages for older entries / imported CSV rows that hold a role, grade or school level instead of an age.
+   Grade 1 = 6 ... Grade 12 = 17; 1st-4th year HS = 12-15. Edit the numbers below to change the estimates. */
+const ROLE_AGES=[
+ [/\b(principal|school head|head teacher|superintendent|director|dean|president|chancellor|mayor|governor|official|chairperson|chairman)\b/i,50],
+ [/\b(professor|prof|lecturer|faculty)\b/i,45],
+ [/\b(supervisor|coordinator|administrator|manager|officer|specialist)\b/i,42],
+ [/\b(parents?|guardian|mother|father|mom|dad|mama|papa|nanay|tatay|lola|lolo|grand(?:mother|father|parent)s?)\b/i,40],
+ [/\b(teacher|adviser|advisor|instructor|trainer|coach|mentor|educator|tutor|researcher|scientist|engineer)\b/i,35],
+ [/\b(staff|employee|personnel|volunteer|organizer|facilitator|speaker|presenter|judge|guest|visitor|sponsor)\b/i,30]
+];
+const LEVEL_AGES=[
+ [/\b(graduate|masters?|phd|doctorate)\b/i,26],
+ [/\b(college|university|undergrad\w*|tertiary|collegiate)\b/i,20],
+ [/\b(senior high|shs)\b/i,17],
+ [/\b(junior high|jhs|high school|secondary)\b/i,14],
+ [/\b(elementary|grade school|primary)\b/i,10],
+ [/\b(kinder\w*|preschool|pre-school|nursery)\b/i,5],
+ [/\b(students?|pupils?|learners?)\b/i,15]
+];
 function estAge(r){
  const v=String(r.age||r.grade||'').trim();if(!v)return'';
  if(/^\d{1,3}$/.test(v))return v;
+ for(const[re,n]of ROLE_AGES)if(re.test(v))return String(n);
  const w={first:1,second:2,third:3,fourth:4};let m,n;
  if(m=v.match(/(?:grade|gr\.?|g)\s*[-.]?\s*(\d{1,2})\b/i)||v.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s*grade\b/i)){n=+m[1];if(n>=1&&n<=12)return String(n+5)}
  if(m=v.match(/\b([1-4])(?:st|nd|rd|th)?\s*[- ]?\s*year\b/i)||v.match(/\byear\s*([1-4])\b/i)||v.match(/\b(first|second|third|fourth)\s+year\b/i)){n=isNaN(m[1])?w[m[1].toLowerCase()]:+m[1];return String(n+11)}
+ for(const[re,n]of LEVEL_AGES)if(re.test(v))return String(n);
  return v;
 }
 const UP=v=>String(v==null?'':v).toUpperCase();
@@ -1259,6 +1285,32 @@ $('#offEnable').onclick=async()=>{(await offReady())?offDisable():offEnable()};$
 addEventListener('offline',()=>{offRefresh();toast('You are offline. Everything still works and is saved on this device.','')});
 addEventListener('online',()=>{offRefresh();toast('Back online','ok')});
 (async()=>{try{if(swOK()&&localStorage.getItem('nstw-offline')==='1')await navigator.serviceWorker.register('sw.js')}catch(e){}offRefresh()})();
+
+/* ---- edit age directly in the Summary table ---- */
+function editAge(td){
+ if(td.querySelector('input'))return;
+ const tr=td.closest('tr'),i=+tr.dataset.i,r=rows[i];if(!r)return;
+ const cur=estAge(r),keep=td.innerHTML;
+ const inp=document.createElement('input');inp.type='text';inp.inputMode='numeric';inp.maxLength=3;inp.className='ageedit';inp.autocomplete='off';
+ inp.value=/^\d{1,3}$/.test(cur)?cur:'';inp.placeholder='Age';inp.setAttribute('aria-label','Age for '+r.name+' (1 to 120). Enter to save, Escape to cancel');
+ td.textContent='';td.appendChild(inp);inp.focus();inp.select();
+ let done=false;
+ const valid=v=>/^\d{1,3}$/.test(v)&&+v>=1&&+v<=120;
+ const back=()=>{const c=document.querySelector(`#body tr[data-i="${i}"] .agecell`);if(c)c.focus()};
+ const cancel=()=>{if(done)return;done=true;td.innerHTML=keep;back()};
+ const save_=()=>{
+  const v=inp.value.trim();
+  if(!valid(v)){inp.classList.add('bad');inp.setAttribute('aria-invalid','true');toast('Enter an age from 1 to 120','err');return false}
+  done=true;
+  if(v!==cur){r.age=v;delete r.grade;delete r.bk;save();render();toast('Age updated','ok')}else td.innerHTML=keep;
+  back();return true;
+ };
+ inp.addEventListener('input',()=>{const c=inp.value.replace(/\D/g,'').slice(0,3);if(c!==inp.value)inp.value=c;inp.classList.remove('bad');inp.removeAttribute('aria-invalid')});
+ inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();save_()}else if(e.key==='Escape'){e.preventDefault();cancel()}});
+ inp.addEventListener('blur',()=>{if(done)return;const v=inp.value.trim();if(valid(v)&&v!==cur)save_();else cancel()});
+}
+$('#body').addEventListener('click',e=>{const td=e.target.closest('td.agecell');if(td)editAge(td)});
+$('#body').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList&&e.target.classList.contains('agecell')){e.preventDefault();editAge(e.target)}});
 
 function focusStart(){
  if(document.querySelector('dialog[open]'))return;
@@ -1695,7 +1747,7 @@ $('#impFile').addEventListener('change',async e=>{
   render();migrate();
   await Prog.end(true);shown=false;
   const n=info.added;
-  toast(`Imported ${n} new ${n===1?'entry':'entries'}`+(info.dup?` · ${info.dup} duplicate${info.dup===1?'':'s'} skipped`:'')+(info.upd?` · ${info.upd} signature${info.upd===1?'':'s'} filled in`:'')+(res.conv?` · ${res.conv} grade${res.conv===1?'':'s'} converted to age`:'')+(res.skipped?` · ${res.skipped} skipped`:'')+(res.lostSig?` · ${res.lostSig} signatures unreadable`:''),'ok');
+  toast(`Imported ${n} new ${n===1?'entry':'entries'}`+(info.dup?` · ${info.dup} duplicate${info.dup===1?'':'s'} skipped`:'')+(info.upd?` · ${info.upd} signature${info.upd===1?'':'s'} filled in`:'')+(res.conv?` · ${res.conv} value${res.conv===1?'':'s'} converted to age`:'')+(res.skipped?` · ${res.skipped} skipped`:'')+(res.lostSig?` · ${res.lostSig} signatures unreadable`:''),'ok');
  }catch(err){console.error(err);if(shown)Prog.end(false);toast('Import failed. Please try again.','err')}
 });
 
@@ -1918,7 +1970,7 @@ const ADMIN=[
  {tab:'att',sel:['#pad','#sigsub'],title:'Sign and submit',body:'{pen} Sign in the box, then press Submit. {eraser} Clear redoes the signature.\n{done} The form clears for the next person, and the sheet auto-backs up every 50 entries.'},
  {tab:'att',sel:'.acounts',title:'Live counts',body:'Running totals stay in view while people check in.'},
  {tab:'sum',sel:['.stats','#q'],title:'Summary tab · Totals and search',body:'{chart} See totals at a glance.\n{search} Search the list by name or school.'},
- {tab:'sum',sel:'.scroll',title:'Attendance list',body:'Entries are grouped in sheets of 15, with each signature shown on its row.\n{trash} Removes an entry.\n{pages} Use Prev / Next below the table, and choose how many rows per page.'},
+ {tab:'sum',sel:'.scroll',title:'Attendance list',body:'Entries are grouped in sheets of 15, with each signature shown on its row.\n{pencil} Tap an age to edit it.\n{trash} Removes an entry.\n{pages} Use Prev / Next below the table, and choose how many rows per page.'},
  {tab:'sum',sel:['#bak','#imp','#clear'],title:'Backup, import and clear',body:'{save} Backup: saves everything, or one date, as a CSV with signatures.\n{upload} Import CSV: adds to or replaces the sheet, skipping duplicates.\n{warn} Clear all can’t be undone, so back up first.'},
  {tab:'sum',sel:'#pdf',title:'Download PDF',body:'{download} Get the full sheet, the sheet grouped by date, or one date. Each page holds 15 rows with signatures and male / female counts.'},
  {tab:'att',sel:'#help',title:'You’re all set!',body:'Press {help} any time to replay this tour.'}
