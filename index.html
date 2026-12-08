@@ -894,6 +894,18 @@ button,button,.tab,.badge{-webkit-tap-highlight-color:transparent}
 .agecell:hover{background:var(--primary-soft)}
 .agecell:focus-visible{outline:2px solid var(--primary);outline-offset:-2px}
 .ageedit{width:70px;min-height:36px;padding:4px 8px;font:inherit;text-align:center;border-radius:8px}
+
+/* charts */
+.charts{padding:16px 18px;margin-bottom:16px}
+.chead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.chead h2{margin:0;font-size:18px}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px}
+.chart{margin:0;background:var(--row,rgba(127,127,127,.08));border:1px solid var(--border);border-radius:14px;padding:10px 12px;min-width:0}
+.chart .cx{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.chart h3{margin:0;font-size:14.5px}
+.chart .btn{min-height:32px;padding:3px 10px;font-size:12.5px}
+.chart canvas,:root[data-brand="nstw"] .chart canvas{display:block;width:100%;height:290px;aspect-ratio:auto;background:none;border:0;border-radius:0;box-shadow:none;touch-action:auto;cursor:default}
+.chart canvas:hover{border:0}
 </style>
 </head>
 <body>
@@ -978,6 +990,25 @@ button,button,.tab,.badge{-webkit-tap-highlight-color:transparent}
   <div class="card stat"><b id="sSig">0</b><span>Signed</span></div>
   <div class="card stat"><b id="sSheets">1</b><span>Sheets (15 per page)</span></div>
  </section>
+  <section class="card charts" id="charts" aria-label="Charts">
+   <div class="chead"><h2>Charts</h2>
+    <div class="dd" id="chWrap">
+     <button type="button" class="btn" id="chExp" aria-haspopup="menu" aria-expanded="false" aria-controls="chMenu" title="Export charts"><i data-lucide="download"></i><span>Export</span><span id="chCh" class="ddch"></span></button>
+     <div class="ddm" id="chMenu" role="menu" aria-label="Export charts" hidden>
+      <button type="button" role="menuitem" data-ex="g">Gender chart<small>PNG image</small></button>
+      <button type="button" role="menuitem" data-ex="a">Age groups chart<small>PNG image</small></button>
+      <button type="button" role="menuitem" data-ex="d">Entries per day chart<small>PNG image</small></button>
+      <button type="button" role="menuitem" data-ex="pdf">All charts<small>PDF, 2 pages</small></button>
+      <button type="button" role="menuitem" data-ex="csv">Chart data<small>CSV with counts and percentages</small></button>
+     </div>
+    </div>
+   </div>
+   <div class="cgrid">
+    <figure class="chart"><div class="cx"><h3>Gender</h3><button type="button" class="btn" data-png="g" aria-label="Download gender chart as PNG">PNG</button></div><canvas id="chG" role="img" aria-label="Gender chart"></canvas></figure>
+    <figure class="chart"><div class="cx"><h3>Age groups</h3><button type="button" class="btn" data-png="a" aria-label="Download age groups chart as PNG">PNG</button></div><canvas id="chA" role="img" aria-label="Age groups chart"></canvas></figure>
+    <figure class="chart"><div class="cx"><h3>Entries per day</h3><button type="button" class="btn" data-png="d" aria-label="Download entries per day chart as PNG">PNG</button></div><canvas id="chD" role="img" aria-label="Entries per day chart"></canvas></figure>
+   </div>
+  </section>
   <section class="card">
     <div class="bar">
      <div class="search"><i data-lucide="search"></i><input id="q" type="search" placeholder="Search name or school…" aria-label="Search entries"></div>
@@ -1313,6 +1344,128 @@ function editAge(td){
 $('#body').addEventListener('click',e=>{const td=e.target.closest('td.agecell');if(td)editAge(td)});
 $('#body').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList&&e.target.classList.contains('agecell')){e.preventDefault();editAge(e.target)}});
 
+/* ---- charts: gender / age groups / entries per day, exportable ---- */
+var CHF='Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif',chRaf=0;
+function chPal(dark){
+ const cs=getComputedStyle(document.documentElement),g=n=>cs.getPropertyValue('--'+n).trim().split(/\s+/).map(Number),mix=(a,b)=>a.map((v,i)=>(v+b[i])/2);
+ const b=g(dark?'t3l':'t3'),r=g(dark?'t1l':'t1');
+ return[b,r,g('t2'),g('t4'),mix(b,g('t4')),mix(r,g('t2')),[148,163,184]].map(a=>a.map(v=>Math.round(v)||0));
+}
+const rgbS=a=>`rgb(${a[0]},${a[1]},${a[2]})`;
+const lumA=a=>(.299*a[0]+.587*a[1]+.114*a[2])/255;
+function chData(){
+ const num=r=>{const v=estAge(r);return /^\d{1,3}$/.test(v)?+v:null};
+ const gender=[{label:'Male',value:rows.filter(r=>r.sex==='Male').length},{label:'Female',value:rows.filter(r=>r.sex==='Female').length}];
+ const bins=[['Under 13',0,12],['13–15',13,15],['16–18',16,18],['19–25',19,25],['26–40',26,40],['41 and up',41,200]];
+ const age=bins.map(([label,lo,hi])=>({label,value:rows.filter(r=>{const a=num(r);return a!==null&&a>=lo&&a<=hi}).length}));
+ const none=rows.filter(r=>num(r)===null).length;if(none)age.push({label:'No age',value:none});
+ const dm={};rows.forEach(r=>{dm[r.date]=(dm[r.date]||0)+1});
+ const dates=Object.keys(dm).sort().slice(-10).map(d=>({label:fmtDate(d).replace(/,?\s*\d{4}$/,''),value:dm[d]}));
+ return{g:gender,a:age,d:dates};
+}
+function rr(ctx,x,y,w,h,r){r=Math.min(r,w/2,h);ctx.beginPath();ctx.moveTo(x,y+h);ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.lineTo(x+w-r,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r);ctx.lineTo(x+w,y+h);ctx.closePath()}
+function fit(ctx,t,w){if(ctx.measureText(t).width<=w)return t;while(t.length>1&&ctx.measureText(t+'…').width>w)t=t.slice(0,-1);return t+'…'}
+function drawEmpty(ctx,x,y,w,h,mut){ctx.fillStyle=mut;ctx.font=`500 14px ${CHF}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('No data yet',x+w/2,y+h/2)}
+function drawPie(ctx,x,y,w,h,items,pal,ink,mut,sep){
+ const data=items.filter(d=>d.value>0),total=data.reduce((a,d)=>a+d.value,0);
+ if(!total)return drawEmpty(ctx,x,y,w,h,mut);
+ const side=w>=440,legW=side?Math.min(210,w*.42):0,cols=!side&&data.length>3?2:1,legH=side?0:Math.ceil(data.length/cols)*22+10;
+ const pw=w-legW,ph=h-legH,r=Math.max(24,Math.min(pw,ph)/2-8),cx=x+pw/2,cy=y+ph/2;
+ let a0=-Math.PI/2;
+ data.forEach((d,i)=>{
+  const a=d.value/total*Math.PI*2,col=pal[i%pal.length];
+  ctx.beginPath();ctx.moveTo(cx,cy);ctx.arc(cx,cy,r,a0,a0+a);ctx.closePath();ctx.fillStyle=rgbS(col);ctx.fill();
+  if(data.length>1){ctx.lineWidth=2;ctx.strokeStyle=sep;ctx.stroke()}
+  if(a>(r<80?.5:.36)){const m=a0+a/2,px=cx+Math.cos(m)*r*.62,py=cy+Math.sin(m)*r*.62;ctx.fillStyle=lumA(col)>.62?'#111827':'#ffffff';ctx.font=`700 15px ${CHF}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(Math.round(d.value/total*100)+'%',px,py)}
+  a0+=a;
+ });
+ ctx.font=`500 13.5px ${CHF}`;ctx.textBaseline='middle';
+ if(side){
+  let ly=cy-data.length*12+2;const lx=x+pw+8;
+  data.forEach((d,i)=>{ctx.fillStyle=rgbS(pal[i%pal.length]);rr(ctx,lx,ly-6,12,12,3);ctx.fill();ctx.textAlign='left';ctx.fillStyle=ink;ctx.fillText(fit(ctx,d.label,legW-84),lx+19,ly);ctx.textAlign='right';ctx.fillStyle=mut;ctx.fillText(`${d.value} (${Math.round(d.value/total*100)}%)`,x+w,ly);ly+=24});
+ }else{
+  const cw=(w-8)/cols;
+  data.forEach((d,i)=>{const col=i%cols,row=Math.floor(i/cols),lx=x+4+col*cw,ly=y+ph+16+row*22,rt=`${d.value} (${Math.round(d.value/total*100)}%)`;ctx.fillStyle=rgbS(pal[i%pal.length]);rr(ctx,lx,ly-6,12,12,3);ctx.fill();ctx.textAlign='left';ctx.fillStyle=ink;ctx.fillText(fit(ctx,d.label,cw-19-ctx.measureText(rt).width-14),lx+19,ly);ctx.textAlign='right';ctx.fillStyle=mut;ctx.fillText(rt,lx+cw-10,ly)});
+ }
+}
+function drawBars(ctx,x,y,w,h,items,pal,ink,mut,grid){
+ if(!items.length)return drawEmpty(ctx,x,y,w,h,mut);
+ const padL=32,padB=30,padT=20,padR=6,ax=x+padL,ay=y+padT,aw=w-padL-padR,ah=h-padT-padB;
+ const max=Math.max(...items.map(d=>d.value)),top=max<=5?Math.max(1,max):Math.ceil(max/5)*5,n=top<=5?top:5;
+ ctx.font=`500 12px ${CHF}`;ctx.textBaseline='middle';ctx.textAlign='right';
+ for(let i=0;i<=n;i++){const v=top*i/n,yy=ay+ah-ah*i/n;ctx.strokeStyle=grid;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(ax,yy);ctx.lineTo(ax+aw,yy);ctx.stroke();ctx.fillStyle=mut;ctx.fillText(String(Math.round(v)),ax-6,yy)}
+ const slot=aw/items.length,bw=Math.min(46,slot*.62);
+ ctx.textAlign='center';
+ let lastEnd=-1e9;
+ items.forEach((d,i)=>{
+  const bx=ax+slot*i+(slot-bw)/2,bh=ah*d.value/top;
+  ctx.fillStyle=rgbS(pal[1]);rr(ctx,bx,ay+ah-bh,bw,bh,5);ctx.fill();
+  ctx.fillStyle=ink;ctx.font=`700 12.5px ${CHF}`;ctx.textBaseline='alphabetic';ctx.fillText(String(d.value),bx+bw/2,ay+ah-bh-5);
+  ctx.font=`500 12px ${CHF}`;ctx.fillStyle=mut;ctx.textBaseline='top';
+  const lw=ctx.measureText(d.label).width,lx=bx+bw/2;
+  if(lx-lw/2>lastEnd+4){ctx.fillText(d.label,lx,ay+ah+8);lastEnd=lx+lw/2}
+ });
+}
+function chDraw(){
+ const sec=document.getElementById('charts');if(!sec||!sec.offsetParent)return;
+ const dark=root.dataset.theme==='dark',pal=chPal(dark),ink=dark?'#f6efe9':'#111827',mut=dark?'#cbd5e1':'#64748b',grid=dark?'rgba(255,255,255,.14)':'rgba(15,23,42,.12)',d=chData(),dpr=window.devicePixelRatio||1;
+ [['chG','g'],['chA','a'],['chD','d']].forEach(([id,k])=>{
+  const cv=document.getElementById(id),w=Math.max(220,cv.clientWidth),h=cv.clientHeight||250;
+  cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);const x=cv.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,w,h);
+  if(k==='d')drawBars(x,0,0,w,h,d.d,pal,ink,mut,grid);else drawPie(x,0,0,w,h,d[k],pal,ink,mut,dark?'rgba(20,16,28,.6)':'rgba(255,255,255,.85)');
+  const tot=d[k].reduce((a,i)=>a+i.value,0);
+  cv.setAttribute('aria-label',({g:'Gender',a:'Age groups',d:'Entries per day'})[k]+' chart: '+(tot?d[k].filter(i=>i.value>0).map(i=>`${i.label} ${i.value}`).join(', '):'no data yet'));
+ });
+}
+function drawCharts(){cancelAnimationFrame(chRaf);chRaf=requestAnimationFrame(chDraw)}
+if(window.ResizeObserver)new ResizeObserver(drawCharts).observe(document.getElementById('charts'));
+new MutationObserver(drawCharts).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','data-brand','style']});
+/* export */
+const chTitle={g:'Gender',a:'Age groups',d:'Entries per day'};
+const evName=()=>{try{return String(subtitle||'').split('·')[0].trim()||'Attendance'}catch(e){return 'Attendance'}};
+const stamp=()=>{const t=new Date(),z=n=>String(n).padStart(2,'0');return `${t.getFullYear()}-${z(t.getMonth()+1)}-${z(t.getDate())}`};
+function chExportCanvas(k){
+ const W=1200,H=720,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+ x.fillStyle='#ffffff';x.fillRect(0,0,W,H);
+ x.textBaseline='alphabetic';x.textAlign='left';x.fillStyle='#111827';x.font=`700 30px ${CHF}`;x.fillText(fit(x,evName(),W-96),48,66);
+ x.fillStyle='#4b5563';x.font=`600 22px ${CHF}`;x.fillText('Attendance · '+chTitle[k],48,102);
+ x.fillStyle='#64748b';x.font=`500 17px ${CHF}`;x.fillText(`Total entries: ${rows.length} · Generated ${fmtDate(stamp())}`,48,H-28);
+ const d=chData(),pal=chPal(false),sc=1.6,y0=128,cw=(W-96)/sc,ch=(H-y0-60)/sc;
+ x.save();x.translate(48,y0);x.scale(sc,sc);
+ if(k==='d')drawBars(x,0,0,cw,ch,d.d,pal,'#111827','#64748b','rgba(15,23,42,.12)');else drawPie(x,0,0,cw,ch,d[k],pal,'#111827','#64748b','#ffffff');
+ x.restore();return c;
+}
+function chDownload(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+function chPng(k){
+ if(!rows.length){toast('Nothing to chart yet','err');return}
+ chExportCanvas(k).toBlob(b=>{if(!b){toast('Could not create the image','err');return}chDownload(b,`NSTW-Chart-${chTitle[k].replace(/\s+/g,'-')}-${stamp()}.png`);toast(chTitle[k]+' chart saved','ok')},'image/png');
+}
+function chPdf(){
+ if(!rows.length){toast('Nothing to chart yet','err');return}
+ try{
+  const{jsPDF}=window.jspdf,doc=new jsPDF({unit:'pt',format:'a4'}),W=595,w=500,h=w*720/1200,x=(W-w)/2;
+  const put=(k,y)=>doc.addImage(chExportCanvas(k).toDataURL('image/png'),'PNG',x,y,w,h);
+  put('g',60);put('a',60+h+24);
+  doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(100);doc.text('Page 1 of 2',W/2,815,{align:'center'});
+  doc.addPage();put('d',60);doc.text('Page 2 of 2',W/2,815,{align:'center'});
+  doc.save(`NSTW-Charts-${stamp()}.pdf`);toast('Charts PDF saved','ok');
+ }catch(e){console.error(e);toast('Could not create the PDF','err')}
+}
+function chCsv(){
+ if(!rows.length){toast('Nothing to chart yet','err');return}
+ const d=chData(),L=[['Chart','Category','Count','Percent']];
+ ['g','a','d'].forEach(k=>{const tot=d[k].reduce((a,i)=>a+i.value,0);d[k].forEach(i=>L.push([chTitle[k],i.label,i.value,k==='d'?'':(tot?(i.value/tot*100).toFixed(1)+'%':'0%')]))});
+ chDownload(new Blob(['\ufeff'+L.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),`NSTW-Chart-Data-${stamp()}.csv`);toast('Chart data saved','ok');
+}
+$('#chCh').innerHTML=svg('chev');
+const chm=$('#chMenu'),chBtn=$('#chExp');
+function chOpen(on){chm.hidden=!on;chBtn.setAttribute('aria-expanded',on?'true':'false');if(on)(chm.querySelector('[role=menuitem]')||chBtn).focus()}
+chBtn.onclick=()=>chOpen(chm.hidden);
+chm.addEventListener('click',e=>{const b=e.target.closest('[data-ex]');if(!b)return;chOpen(false);chBtn.focus();const k=b.dataset.ex;k==='pdf'?chPdf():k==='csv'?chCsv():chPng(k)});
+document.addEventListener('click',e=>{if(!chm.hidden&&!e.target.closest('#chWrap'))chOpen(false)});
+$('#chWrap').addEventListener('keydown',e=>{if(chm.hidden)return;const it=[...chm.querySelectorAll('[role=menuitem]')],i=it.indexOf(document.activeElement);if(e.key==='Escape'){e.preventDefault();e.stopPropagation();chOpen(false);chBtn.focus()}else if(e.key==='ArrowDown'){e.preventDefault();it[(i+1)%it.length].focus()}else if(e.key==='ArrowUp'){e.preventDefault();it[(i-1+it.length)%it.length].focus()}});
+$('#charts').addEventListener('click',e=>{const b=e.target.closest('[data-png]');if(b)chPng(b.dataset.png)});
+
 function focusStart(){
  if(document.querySelector('dialog[open]'))return;
  const p=document.getElementById('p-att');if(!p||p.hidden)return;
@@ -1335,6 +1488,7 @@ function stats(){
  $('#sSig').textContent=rows.filter(r=>r.sig).length;
  $('#sSheets').textContent=Math.max(1,Math.ceil(n/15));
  ['Total','M','F','Sig','Sheets'].forEach(k=>$('#a'+k).textContent=$('#s'+k).textContent);
+ drawCharts();
 }
 let page=1,pageSize=15;
 function filter(){
@@ -1388,7 +1542,7 @@ function showList(inp){
 function hideList(){list.style.display='none';list.style.visibility='';if(cur)cur.setAttribute('aria-expanded','false')}
 function pick(v){const fromSchool=cur===fs;cur.value=UP(v);hideList();if(fromSchool)setTimeout(()=>{const a=$('#fAge');if(a)a.focus()},0);$("#eSchool").textContent="";cur.classList.remove("bad");if(window.updateNext)updateNext()}
 list.addEventListener('mousedown',e=>{e.preventDefault();const o=e.target.closest('[role=option]');if(o)pick(o.dataset.v)});
-let _pl=0;const rePlace=e=>{if(e&&e.target&&list.contains(e.target))return;if(list.style.display!=='block'||_pl)return;_pl=requestAnimationFrame(()=>{_pl=0;placeList(cur)})};addEventListener('scroll',rePlace,true);addEventListener('resize',rePlace);if(window.visualViewport){visualViewport.addEventListener('resize',rePlace);visualViewport.addEventListener('scroll',rePlace)}
+let _pl=0;const rePlace=e=>{if(e&&e.target&&e.target.nodeType&&list.contains(e.target))return;if(list.style.display!=='block'||_pl)return;_pl=requestAnimationFrame(()=>{_pl=0;placeList(cur)})};addEventListener('scroll',rePlace,true);addEventListener('resize',rePlace);if(window.visualViewport){visualViewport.addEventListener('resize',rePlace);visualViewport.addEventListener('scroll',rePlace)}
 
 const body=$('#body'),fs=$('#fSchool');
 fs.addEventListener('focus',()=>showList(fs));
@@ -1971,6 +2125,7 @@ const ADMIN=[
  {tab:'att',sel:['#pad','#sigsub'],title:'Sign and submit',body:'{pen} Sign in the box, then press Submit. {eraser} Clear redoes the signature.\n{done} The form clears for the next person, and the sheet auto-backs up every 50 entries.'},
  {tab:'att',sel:'.acounts',title:'Live counts',body:'Running totals stay in view while people check in.'},
  {tab:'sum',sel:['.stats','#q'],title:'Summary tab · Totals and search',body:'{chart} See totals at a glance.\n{search} Search the list by name or school.'},
+ {tab:'sum',sel:'#charts',title:'Charts',body:'{chart} Pie charts for gender and age groups, and a bar chart of entries per day. Use Export to save one as a PNG image, all of them as a PDF, or the numbers as a CSV.'},
  {tab:'sum',sel:'.scroll',title:'Attendance list',body:'Entries are grouped in sheets of 15, with each signature shown on its row.\n{pencil} Tap an age to edit it.\n{trash} Removes an entry.\n{pages} Use Prev / Next below the table, and choose how many rows per page.'},
  {tab:'sum',sel:['#bak','#imp','#clear'],title:'Backup, import and clear',body:'{save} Backup: saves everything, or one date, as a CSV with signatures.\n{upload} Import CSV: adds to or replaces the sheet, skipping duplicates.\n{warn} Clear all can’t be undone, so back up first.'},
  {tab:'sum',sel:'#pdf',title:'Download PDF',body:'{download} Get the full sheet, the sheet grouped by date, or one date. Each page holds 15 rows with signatures and male / female counts.'},
