@@ -906,6 +906,20 @@ button,button,.tab,.badge{-webkit-tap-highlight-color:transparent}
 .chart .btn{min-height:32px;padding:3px 10px;font-size:12.5px}
 .chart canvas,:root[data-brand="nstw"] .chart canvas{display:block;width:100%;height:290px;aspect-ratio:auto;background:none;border:0;border-radius:0;box-shadow:none;touch-action:auto;cursor:default}
 .chart canvas:hover{border:0}
+
+/* sign / update from the Summary table */
+.sigcell{cursor:pointer;border-radius:8px;transition:background-color .15s}
+.sigcell:hover{background:var(--primary-soft)}
+.sigcell:focus-visible{outline:2px solid var(--primary);outline-offset:-2px}
+.addsig{display:inline-block;padding:4px 10px;border:1px dashed var(--border);border-radius:8px;color:var(--muted);font-size:13px;font-weight:600;white-space:nowrap}
+.sigcell:hover .addsig{border-color:var(--primary);color:var(--primary)}
+#sgd{width:min(620px,94vw)}
+#sgd .sghead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px}
+#sgd h2{margin:0;font-size:18px;overflow-wrap:anywhere}
+#sgPad{width:100%;aspect-ratio:3/2;height:auto;display:block;margin:0;min-height:0;touch-action:none;border:1px solid var(--border);border-radius:10px;background:#fff;cursor:crosshair}
+#sgPad.bad{border-color:#dc2626}
+#sgd .frow .btn{justify-content:center;min-height:48px;font-size:16px}
+#sgd .frow #sgClear{flex:0 0 auto;padding:0 20px}
 </style>
 </head>
 <body>
@@ -1055,6 +1069,11 @@ button,button,.tab,.badge{-webkit-tap-highlight-color:transparent}
 <div id="prog" hidden><div class="pcard" role="alertdialog" aria-modal="true" aria-labelledby="progT" aria-describedby="progM"><h2 id="progT"></h2><p id="progM" aria-live="polite"></p><div class="pbar" id="progBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div><div class="pmeta"><span id="progPct">0%</span><span>Please keep this page open</span></div></div></div>
 <dialog id="cd" aria-labelledby="cdt"><h2 id="cdt" style="margin:0 0 6px;font-size:18px">Remove entry?</h2><p class="sub" id="cdm"></p><div class="acts"><button class="btn" id="cdNo">Cancel</button><button class="btn primary" id="cdYes" style="background:#b91c1c;border-color:#b91c1c">Remove</button></div></dialog>
 <dialog id="impd" aria-labelledby="impt"><h2 id="impt" style="margin:0 0 6px;font-size:18px">Import CSV</h2><p class="sub" id="impm"></p><div class="acts"><button class="btn" id="impNo">Cancel</button><button class="btn" id="impAdd">Add to existing</button><button class="btn primary" id="impRep">Replace all</button></div></dialog>
+<dialog id="sgd" aria-labelledby="sgdT"><div class="sghead"><h2 id="sgdT">Signature</h2><button type="button" class="btn icon" id="sgX" aria-label="Close"></button></div>
+ <p class="sub" id="sgNote"></p>
+ <div class="padbox"><canvas id="sgPad" width="1200" height="800" tabindex="-1" aria-label="Signature pad: draw the signature with finger, stylus or mouse"></canvas><div class="sigguide" aria-hidden="true"><span>✕</span></div><div class="padhint" id="sgHint" aria-hidden="true"><b>Sign here</b> — draw with finger, stylus or mouse</div></div>
+ <div class="err" id="eSg" role="alert"></div>
+ <div class="frow"><button type="button" class="btn" id="sgClear"><i data-lucide="eraser"></i>Clear</button><button type="button" class="btn primary" id="sgSave">Submit</button></div></dialog>
 <dialog id="offd" aria-labelledby="offt"><h2 id="offt" style="margin:0 0 6px;font-size:18px">Offline mode</h2>
  <p class="offstat" id="offStat" role="status"></p>
  <ul class="offlist"><li>Entries, signatures, themes and PDF / CSV export all work without internet.</li><li>Everything is saved on this device, so make a Backup regularly.</li></ul>
@@ -1214,7 +1233,7 @@ function render(){
  rows.forEach((r,i)=>{
   if(i%15===0)b.insertAdjacentHTML('beforeend',`<tr class="sheetbreak"><td colspan="7">Sheet ${i/15+1}</td></tr>`);
   const tr=document.createElement('tr');tr.dataset.i=i;if(!r.sig)tr.className='pend';
-  tr.innerHTML=`<td class="no">${i+1}</td><td>${esc(r.name)}</td><td>${esc(r.school)}</td><td class="agecell" tabindex="0" role="button" title="Click to edit age" aria-label="Edit age for ${esc(r.name)}">${esc(estAge(r))||'—'}</td><td>${esc(r.sex)}</td><td>${r.sig?`<img class="sigthumb" src="${r.sig}" alt="Signature of ${esc(r.name)}">`:''}</td><td><button class="btn icon del" data-del aria-label="Remove entry ${i+1}" title="Remove">${svg('trash')}</button></td>`;
+  tr.innerHTML=`<td class="no">${i+1}</td><td>${esc(r.name)}</td><td>${esc(r.school)}</td><td class="agecell" tabindex="0" role="button" title="Click to edit age" aria-label="Edit age for ${esc(r.name)}">${esc(estAge(r))||'—'}</td><td>${esc(r.sex)}</td><td class="sigcell" tabindex="0" role="button" title="${r.sig?'Click to update the signature':'Click to add a signature'}" aria-label="${r.sig?'Update':'Add'} signature for ${esc(r.name)}">${r.sig?`<img class="sigthumb" src="${r.sig}" alt="Signature of ${esc(r.name)}">`:'<span class="addsig">+ Add signature</span>'}</td><td><button class="btn icon del" data-del aria-label="Remove entry ${i+1}" title="Remove">${svg('trash')}</button></td>`;
   b.appendChild(tr);
  });
  filter();stats();icons();
@@ -1466,6 +1485,34 @@ document.addEventListener('click',e=>{if(!chm.hidden&&!e.target.closest('#chWrap
 $('#chWrap').addEventListener('keydown',e=>{if(chm.hidden)return;const it=[...chm.querySelectorAll('[role=menuitem]')],i=it.indexOf(document.activeElement);if(e.key==='Escape'){e.preventDefault();e.stopPropagation();chOpen(false);chBtn.focus()}else if(e.key==='ArrowDown'){e.preventDefault();it[(i+1)%it.length].focus()}else if(e.key==='ArrowUp'){e.preventDefault();it[(i-1+it.length)%it.length].focus()}});
 $('#charts').addEventListener('click',e=>{const b=e.target.closest('[data-png]');if(b)chPng(b.dataset.png)});
 
+/* ---- add / update a signature from the Summary table ---- */
+const sgd=$('#sgd'),sgCv=$('#sgPad'),sgx=sgCv.getContext('2d');let sgDraw=false,sgDirty=false,sgIdx=-1;
+function sgReset(){sgx.fillStyle='#fff';sgx.fillRect(0,0,sgCv.width,sgCv.height);sgx.strokeStyle='#111827';sgx.lineWidth=6;sgx.lineCap=sgx.lineJoin='round';sgDirty=false;$('#sgHint').hidden=false;sgCv.classList.remove('bad');sgCv.removeAttribute('aria-invalid');$('#eSg').textContent=''}
+const sgPos=e=>{const r=sgCv.getBoundingClientRect();return[(e.clientX-r.left)*sgCv.width/r.width,(e.clientY-r.top)*sgCv.height/r.height]};
+sgCv.addEventListener('pointerdown',e=>{sgDraw=true;sgCv.setPointerCapture(e.pointerId);const[x,y]=sgPos(e);sgx.beginPath();sgx.moveTo(x,y);sgx.lineTo(x+.1,y);sgx.stroke();sgDirty=true;$('#sgHint').hidden=true;sgCv.classList.remove('bad');sgCv.removeAttribute('aria-invalid');$('#eSg').textContent=''});
+sgCv.addEventListener('pointermove',e=>{if(!sgDraw)return;const[x,y]=sgPos(e);sgx.lineTo(x,y);sgx.stroke()});
+['pointerup','pointercancel'].forEach(t=>sgCv.addEventListener(t,()=>sgDraw=false));
+function openSig(i){
+ const r=rows[i];if(!r)return;sgIdx=i;
+ $('#sgdT').textContent='Signature · '+r.name;
+ $('#sgNote').textContent=r.sig?'Sign again to replace the current signature.':'No signature yet. Sign below to add one.';
+ sgReset();sgd.showModal();
+}
+$('#sgX').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+$('#sgX').onclick=()=>sgd.close();
+$('#sgClear').onclick=sgReset;
+$('#sgSave').onclick=()=>{
+ const r=rows[sgIdx];if(!r){sgd.close();return}
+ if(!sgDirty){sgCv.classList.add('bad');sgCv.setAttribute('aria-invalid','true');$('#eSg').textContent='Please sign in the box first.';return}
+ const had=!!r.sig;
+ r.sig=sigData(sgCv,sgx);r.tp=1;r.sm=1;delete r.bk;
+ save();render();sgd.close();toast(had?'Signature updated':'Signature added','ok');
+ const c=document.querySelector(`#body tr[data-i="${sgIdx}"] .sigcell`);if(c)c.focus();
+};
+sgd.addEventListener('click',e=>{if(e.target===sgd)sgd.close()});
+$('#body').addEventListener('click',e=>{const td=e.target.closest('td.sigcell');if(td){const tr=td.closest('tr');if(tr&&tr.dataset.i!==undefined)openSig(+tr.dataset.i)}});
+$('#body').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList&&e.target.classList.contains('sigcell')){e.preventDefault();openSig(+e.target.closest('tr').dataset.i)}});
+
 function focusStart(){
  if(document.querySelector('dialog[open]'))return;
  const p=document.getElementById('p-att');if(!p||p.hidden)return;
@@ -1596,7 +1643,7 @@ const padHint=$('#padHint');
 function setSigning(){padHint.hidden=dirty;if(window.updateNext)updateNext()}
 cv.addEventListener('pointerdown',()=>{padHint.hidden=true});
 setSigning();
-function sigData(){const W=cv.width,H=cv.height,d=ctx.getImageData(0,0,W,H),a=d.data;let x0=W,y0=H,x1=0,y1=0;for(let k=0;k<a.length;k+=4){const al=Math.round(Math.min(255,Math.max(0,(255-a[k])*255/230)));a[k]=17;a[k+1]=24;a[k+2]=39;a[k+3]=al;if(al>10){const p=k/4,x=p%W,y=(p-x)/W;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}}const c=document.createElement('canvas');c.width=W;c.height=H;c.getContext('2d').putImageData(d,0,0);const pd=16;x0=Math.max(0,x0-pd);y0=Math.max(0,y0-pd);x1=Math.min(W-1,x1+pd);y1=Math.min(H-1,y1+pd);const o=document.createElement('canvas');o.width=x1-x0+1;o.height=y1-y0+1;o.getContext('2d').drawImage(c,x0,y0,o.width,o.height,0,0,o.width,o.height);const k=Math.min(1,600/o.width),f=document.createElement('canvas');f.width=Math.max(1,Math.round(o.width*k));f.height=Math.max(1,Math.round(o.height*k));const fx=f.getContext('2d');fx.imageSmoothingQuality='high';fx.drawImage(o,0,0,f.width,f.height);return f.toDataURL('image/png')}
+function sigData(){const cvv=arguments[0]||cv,cxx=arguments[1]||ctx,W=cvv.width,H=cvv.height,d=cxx.getImageData(0,0,W,H),a=d.data;let x0=W,y0=H,x1=0,y1=0;for(let k=0;k<a.length;k+=4){const al=Math.round(Math.min(255,Math.max(0,(255-a[k])*255/230)));a[k]=17;a[k+1]=24;a[k+2]=39;a[k+3]=al;if(al>10){const p=k/4,x=p%W,y=(p-x)/W;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}}const c=document.createElement('canvas');c.width=W;c.height=H;c.getContext('2d').putImageData(d,0,0);const pd=16;x0=Math.max(0,x0-pd);y0=Math.max(0,y0-pd);x1=Math.min(W-1,x1+pd);y1=Math.min(H-1,y1+pd);const o=document.createElement('canvas');o.width=x1-x0+1;o.height=y1-y0+1;o.getContext('2d').drawImage(c,x0,y0,o.width,o.height,0,0,o.width,o.height);const k=Math.min(1,600/o.width),f=document.createElement('canvas');f.width=Math.max(1,Math.round(o.width*k));f.height=Math.max(1,Math.round(o.height*k));const fx=f.getContext('2d');fx.imageSmoothingQuality='high';fx.drawImage(o,0,0,f.width,f.height);return f.toDataURL('image/png')}
 function fixSig(r){return new Promise(res=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);const d=x.getImageData(0,0,c.width,c.height),a=d.data;let tp=false;for(let k=3;k<a.length;k+=4)if(a[k]<250){tp=true;break}if(tp){r.tp=1;res();return}for(let k=0;k<a.length;k+=4){a[k+3]=Math.round(Math.min(255,Math.max(0,(255-a[k])*255/230)));a[k]=17;a[k+1]=24;a[k+2]=39}x.putImageData(d,0,0);r.sig=c.toDataURL('image/png');r.tp=1;res()};im.onerror=()=>res();im.src=r.sig})}
 function shrinkSig(r){return new Promise(res=>{const im=new Image();im.onload=()=>{r.sm=1;if(im.width<=600){res();return}const k=600/im.width,c=document.createElement('canvas');c.width=600;c.height=Math.max(1,Math.round(im.height*k));const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(im,0,0,c.width,c.height);r.sig=c.toDataURL('image/png');res()};im.onerror=()=>res();im.src=r.sig})}
 async function migrate(){const old=rows.filter(r=>r.sig&&!r.tp);if(old.length)await Promise.all(old.map(fixSig));const big=rows.filter(r=>r.sig&&!r.sm);if(!old.length&&!big.length)return;for(const r of big)await shrinkSig(r);save();render()}
@@ -2126,7 +2173,7 @@ const ADMIN=[
  {tab:'att',sel:'.acounts',title:'Live counts',body:'Running totals stay in view while people check in.'},
  {tab:'sum',sel:['.stats','#q'],title:'Summary tab · Totals and search',body:'{chart} See totals at a glance.\n{search} Search the list by name or school.'},
  {tab:'sum',sel:'#charts',title:'Charts',body:'{chart} Pie charts for gender and age groups, and a bar chart of entries per day. Use Export to save one as a PNG image, all of them as a PDF, or the numbers as a CSV.'},
- {tab:'sum',sel:'.scroll',title:'Attendance list',body:'Entries are grouped in sheets of 15, with each signature shown on its row.\n{pencil} Tap an age to edit it.\n{trash} Removes an entry.\n{pages} Use Prev / Next below the table, and choose how many rows per page.'},
+ {tab:'sum',sel:'.scroll',title:'Attendance list',body:'Entries are grouped in sheets of 15, with each signature shown on its row.\n{pencil} Tap an age to edit it. {pen} Tap a signature, or “+ Add signature”, to sign or update it.\n{trash} Removes an entry.\n{pages} Use Prev / Next below the table, and choose how many rows per page.'},
  {tab:'sum',sel:['#bak','#imp','#clear'],title:'Backup, import and clear',body:'{save} Backup: saves everything, or one date, as a CSV with signatures.\n{upload} Import CSV: adds to or replaces the sheet, skipping duplicates.\n{warn} Clear all can’t be undone, so back up first.'},
  {tab:'sum',sel:'#pdf',title:'Download PDF',body:'{download} Get the full sheet, the sheet grouped by date, or one date. Each page holds 15 rows with signatures and male / female counts.'},
  {tab:'att',sel:'#help',title:'You’re all set!',body:'Press {help} any time to replay this tour.'}
