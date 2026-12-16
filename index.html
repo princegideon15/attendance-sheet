@@ -3,6 +3,7 @@
 <head>
 <script>(function(){var r=document.documentElement;try{r.dataset.theme=localStorage.getItem('nstw-mode')||'dark';if(localStorage.getItem('nstw-brand')!=='0'){r.dataset.brand='nstw';var v=JSON.parse(localStorage.getItem('nstw-theme-vars')||'null');if(v)for(var k in v)r.style.setProperty('--'+k,v[k])}}catch(e){r.dataset.theme='dark';r.dataset.brand='nstw'}})()</script>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self'; worker-src 'self'; manifest-src 'self' data:; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>NSTW Attendance Sheet</title>
 <script>/* jsPDF 2.5.1 (bundled so PDF export works offline / on any browser) */
@@ -1098,11 +1099,26 @@ button,button,.tab,.badge{-webkit-tap-highlight-color:transparent}
  <div class="setrow"><input id="idleMin" type="number" inputmode="numeric" min="1" max="240" step="1"><span>minutes of inactivity (1–240, default 1)</span></div>
  <div class="err" id="eIdle"></div>
  <hr style="border:0;border-top:1px solid var(--border);margin:16px 0 12px">
+ <h3 style="margin:0 0 4px;font-size:15px">Admin PIN (optional)</h3>
+ <p class="sub">Locks the Summary tab (names, signatures, backup, import, clear) and these settings, so attendees cannot view or change the list. It locks again whenever the idle screen appears.</p>
+ <label for="pinNew">New PIN (4 to 8 digits)</label>
+ <div class="setrow"><input id="pinNew" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" placeholder="Leave blank to keep as is" style="flex:1;max-width:none"><button class="btn" id="pinRemove" type="button" hidden>Remove PIN</button></div>
+ <div class="err" id="ePinSet"></div>
+ <hr style="border:0;border-top:1px solid var(--border);margin:16px 0 12px">
+ <h3 style="margin:0 0 4px;font-size:15px">App title</h3>
+ <p class="sub">Shown on the idle screen and in the browser tab.</p>
+ <label for="appTitle">Title</label>
+ <input id="appTitle" maxlength="60" autocomplete="off" placeholder="NSTW Attendance Sheet" style="display:block;width:100%;max-width:none;box-sizing:border-box">
+ <hr style="border:0;border-top:1px solid var(--border);margin:16px 0 12px">
  <h3 style="margin:0 0 4px;font-size:15px">Loading screen title</h3>
  <p class="sub">The big title shown while the app loads. It is separate from the header event line.</p>
  <label for="bootTitle">Title</label>
  <input id="bootTitle" maxlength="120" autocomplete="off" placeholder="2026 National Science Technology and Innovation Week" style="display:block;width:100%;max-width:none;box-sizing:border-box">
  <div class="acts"><button class="btn" id="idlePrev" type="button">Preview</button><button class="btn" id="setNo" type="button">Cancel</button><button class="btn primary" id="setYes" type="button">Save</button></div></dialog>
+<dialog id="pind" aria-labelledby="pint"><h2 id="pint" style="margin:0 0 6px;font-size:18px">Admin PIN</h2><p class="sub" id="pinm"></p>
+ <input id="pinIn" type="password" inputmode="numeric" maxlength="8" autocomplete="off" aria-label="Admin PIN" style="display:block;width:100%;max-width:none;box-sizing:border-box;margin-top:8px">
+ <div class="err" id="ePin" role="alert"></div>
+ <div class="acts"><button class="btn" id="pinNo" type="button">Cancel</button><button class="btn primary" id="pinYes" type="button">Unlock</button></div></dialog>
 <dialog id="idle" aria-label="Idle screen. Tap anywhere or press any key to continue.">
  <div class="iblob b1"></div><div class="iblob b2"></div><div class="iblob b3"></div>
  <div class="idisc"><img id="idleLogo" alt=""></div>
@@ -1175,6 +1191,20 @@ let rows=[],sigIdx=null;
 try{rows=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
 const todayStr=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())};
 const dateOk=s=>/^\d{4}-\d{2}-\d{2}$/.test(s||'');
+/* Data safety: every row read from storage, another tab or an imported CSV is rebuilt from known fields only */
+const SIG_RE=/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+\/=]+$/,SEXES=['Male','Female','Prefer not to say'];
+const sigOk=v=>typeof v==='string'&&v.length<=2000000&&SIG_RE.test(v);
+function cleanRows(a){
+ if(!Array.isArray(a))return[];
+ const t=(v,n)=>String(v==null?'':v).replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,n);
+ return a.filter(r=>r&&typeof r==='object'&&!Array.isArray(r)).map(r=>{
+  const o={name:t(r.name,150),school:t(r.school,200),age:t(r.age,40),sex:SEXES.includes(r.sex)?r.sex:'',sig:sigOk(r.sig)?r.sig:'',date:dateOk(r.date)?r.date:todayStr()};
+  if(r.grade)o.grade=t(r.grade,40);
+  ['tp','sm','bk'].forEach(k=>{if(r[k])o[k]=1});
+  return o}).filter(r=>r.name);
+}
+rows=cleanRows(rows);
+addEventListener('storage',e=>{if(e.key!==KEY||!e.newValue)return;try{rows=cleanRows(JSON.parse(e.newValue));render()}catch(x){}});
 /* ---- Durable storage: IndexedDB is the primary store (hundreds of MB), localStorage is a best-effort mirror (≈5 MB limit) ---- */
 let dbp=null;
 function idb(){
@@ -1199,6 +1229,7 @@ const storeReady=(async()=>{
  let rec=null;try{rec=await idbGet('rows')}catch(e){}
  let lsTs=0;try{lsTs=+localStorage.getItem(TSKEY)||0}catch(e){}
  if(rec&&Array.isArray(rec.rows)&&(rec.ts||0)>=lsTs)rows=rec.rows;
+ rows=cleanRows(rows);
  if(rows.some(r=>!dateOk(r.date)))rows.forEach(r=>{if(!dateOk(r.date))r.date=todayStr()});
  if(rows.length)persist();
  try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
@@ -1232,7 +1263,7 @@ Object.assign(PATHS,{
  done:'<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>'
 });
 function toast(m,t){const e=$('#toast');e.textContent=m;e.className=t||'';e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2600)}
-const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 const badge=r=>`<span class="badge ${r.sig?'ok':'wt'}">${r.sig?'Signed':'Pending'}</span>`;
 function render(){
@@ -1240,7 +1271,7 @@ function render(){
  rows.forEach((r,i)=>{
   if(i%15===0)b.insertAdjacentHTML('beforeend',`<tr class="sheetbreak"><td colspan="7">Sheet ${i/15+1}</td></tr>`);
   const tr=document.createElement('tr');tr.dataset.i=i;if(!r.sig)tr.className='pend';
-  tr.innerHTML=`<td class="no">${i+1}</td><td>${esc(r.name)}</td><td>${esc(r.school)}</td><td class="agecell" tabindex="0" role="button" title="Click to edit age" aria-label="Edit age for ${esc(r.name)}">${esc(estAge(r))||'—'}</td><td>${esc(r.sex)}</td><td class="sigcell" tabindex="0" role="button" title="${r.sig?'Click to update the signature':'Click to add a signature'}" aria-label="${r.sig?'Update':'Add'} signature for ${esc(r.name)}">${r.sig?`<img class="sigthumb" src="${r.sig}" alt="Signature of ${esc(r.name)}">`:'<span class="addsig">+ Add signature</span>'}</td><td><button class="btn icon del" data-del aria-label="Remove entry ${i+1}" title="Remove">${svg('trash')}</button></td>`;
+  tr.innerHTML=`<td class="no">${i+1}</td><td>${esc(r.name)}</td><td>${esc(r.school)}</td><td class="agecell" tabindex="0" role="button" title="Click to edit age" aria-label="Edit age for ${esc(r.name)}">${esc(estAge(r))||'—'}</td><td>${esc(r.sex)}</td><td class="sigcell" tabindex="0" role="button" title="${r.sig?'Click to update the signature':'Click to add a signature'}" aria-label="${r.sig?'Update':'Add'} signature for ${esc(r.name)}">${r.sig?`<img class="sigthumb" src="${esc(r.sig)}" alt="Signature of ${esc(r.name)}">`:'<span class="addsig">+ Add signature</span>'}</td><td><button class="btn icon del" data-del aria-label="Remove entry ${i+1}" title="Remove">${svg('trash')}</button></td>`;
   b.appendChild(tr);
  });
  filter();stats();icons();
@@ -1610,7 +1641,7 @@ fs.addEventListener('keydown',e=>{
 });
 $('#af').addEventListener('input',e=>e.target.classList.remove('bad'));
 function ask(t,m,y){return new Promise(res=>{$('#cdt').textContent=t;$('#cdm').textContent=m;$('#cdYes').textContent=y;const d=$('#cd');d.showModal();$('#cdNo').focus();const done=v=>{d.close();res(v)};$('#cdYes').onclick=()=>done(true);$('#cdNo').onclick=()=>done(false);d.oncancel=()=>res(false)})}
-body.addEventListener('click',async e=>{const tr=e.target.closest('tr[data-i]');if(tr&&e.target.closest('[data-del]')){const i=+tr.dataset.i;if(await ask('Remove entry?',`Remove “${rows[i].name}” from the attendance sheet? This cannot be undone.`,'Remove')){rows.splice(i,1);save();render();toast('Entry removed','')}}});
+body.addEventListener('click',async e=>{const tr=e.target.closest('tr[data-i]');if(tr&&e.target.closest('[data-del]')){const i=+tr.dataset.i,r0=rows[i];if(!r0)return;if(await ask('Remove entry?',`Remove “${r0.name}” from the attendance sheet? This cannot be undone.`,'Remove')){const j=rows.indexOf(r0);if(j<0)return;rows.splice(j,1);save();render();toast('Entry removed','')}}});
 $('#clear').onclick=async()=>{
  if(!(rows.length&&await ask('Clear all entries?','All '+rows.length+' entries and signatures will be removed. This cannot be undone.','Clear all')))return;
  const n=rows.length;
@@ -1625,14 +1656,18 @@ $('#clear').onclick=async()=>{
   toast('Sheet cleared','ok');
  }catch(err){console.error(err);Prog.end(false);toast('Could not clear the sheet. Please try again.','err')}
 };
-$('#af').addEventListener('submit',e=>{
+let submitting=false;
+$('#af').addEventListener('submit',async e=>{
  e.preventDefault();
  const v={name:UP($('#fName').value.trim()),school:UP($('#fSchool').value.trim()),age:$('#fAge').value.trim(),sex:(document.querySelector('input[name=sex]:checked')||{}).value||''};
- const errs={Name:!v.name&&'Please enter the full name.',School:!v.school&&'Please select or type a school or organization.',Age:(!v.age&&'Please enter the age.')||(!(/^\d{1,3}$/.test(v.age)&&+v.age>=1&&+v.age<=120)&&'Enter an age from 1 to 120.'),Sex:!v.sex&&'Please select the gender.',Sig:!dirty&&'Please press Sign, then sign in the box.'};
+ const errs={Name:(!v.name&&'Please enter the full name.')||(v.name.length>100&&'Name is too long (100 characters max).'),School:(!v.school&&'Please select or type a school or organization.')||(v.school.length>150&&'That is too long (150 characters max).'),Age:(!v.age&&'Please enter the age.')||(!(/^\d{1,3}$/.test(v.age)&&+v.age>=1&&+v.age<=120)&&'Enter an age from 1 to 120.'),Sex:!SEXES.includes(v.sex)&&'Please select the gender.',Sig:!dirty&&'Please press Sign, then sign in the box.'};
  const ids={Name:'#fName',School:'#fSchool',Age:'#fAge',Sex:'#fSex',Sig:'#pad'};let first=null;
  for(const k in errs){$('#e'+k).textContent=errs[k]||'';const el=$(ids[k]);el.classList.toggle('bad',!!errs[k]);el.setAttribute('aria-invalid',!!errs[k]);if(errs[k]&&!first)first=el}
  if(first){(first.matches&&first.matches('.radios')?first.querySelector('input'):first).focus();return}
- rows.push({...v,sig:sigData(),tp:1,sm:1,date:todayStr()});$('#af').reset();reset();setSigning();save();render();focusStart();updateNext();
+ if(submitting)return;submitting=true;let go=true;
+  try{const dk=dkey({...v,date:todayStr()});if(rows.some(r=>dkey(r)===dk))go=await ask('Already on the sheet?',`${v.name} from ${v.school} is already checked in today. Add another entry anyway?`,'Add anyway')}finally{submitting=false}
+  if(!go)return;
+rows.push({...v,sig:sigData(),tp:1,sm:1,date:todayStr()});$('#af').reset();reset();setSigning();save();render();focusStart();updateNext();
  if(rows.length%50===0){try{backup(true)}catch(x){console.error(x)}}
  showSaved(v.name,rows.length);
 });
@@ -1656,7 +1691,7 @@ function shrinkSig(r){return new Promise(res=>{const im=new Image();im.onload=()
 async function migrate(){const old=rows.filter(r=>r.sig&&!r.tp);if(old.length)await Promise.all(old.map(fixSig));const big=rows.filter(r=>r.sig&&!r.sm);if(!old.length&&!big.length)return;for(const r of big)await shrinkSig(r);save();render()}
 /* Tabs */
 const TABS=['att','sum'];
-function tab(k,f){TABS.forEach(t=>{const on=t===k;$('#t-'+t).setAttribute('aria-selected',on);$('#t-'+t).tabIndex=on?0:-1;$('#p-'+t).hidden=!on});hideList();if(f)$('#t-'+k).focus()}
+function tab(k,f){if(k==='sum'&&window.needPin&&window.needPin()){window.askPin('The Summary tab is locked. Enter the admin PIN.').then(ok=>{if(ok)tab(k,f)});return}TABS.forEach(t=>{const on=t===k;$('#t-'+t).setAttribute('aria-selected',on);$('#t-'+t).tabIndex=on?0:-1;$('#p-'+t).hidden=!on});hideList();if(f)$('#t-'+k).focus()}
 TABS.forEach((t,n)=>{$('#t-'+t).onclick=()=>tab(t);$('#t-'+t).onkeydown=e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();tab(TABS[(n+1)%2],true)}}});
 
 /* PDF */
@@ -1901,7 +1936,7 @@ function csvToRows(text){
   const rawAge=get(r,ix.age),age=estAge({age:rawAge});if(rawAge&&age!==rawAge&&/^\d{1,3}$/.test(age))conv++;
   list.push({name:UP(name),school:UP(get(r,ix.school)),age:UP(age),sex,sig,date:normDate(get(r,ix.date))});
  });
- return{list,skipped,lostSig,conv};
+ return{list:cleanRows(list),skipped,lostSig,conv};
 }
 const dkey=r=>[r.name,r.school,r.date].map(x=>String(x||'').toLowerCase().replace(/\s+/g,' ').trim()).join('|');
 /* Merge imported rows into base, skipping duplicates (same name + school + date). A duplicate that has a signature fills in a pending one. */
@@ -1944,6 +1979,7 @@ $('#bkWrap').addEventListener('keydown',e=>{
 $('#imp').onclick=()=>$('#impFile').click();
 $('#impFile').addEventListener('change',async e=>{
  const f=e.target.files[0];e.target.value='';if(!f)return;
+ if(f.size>30*1024*1024){toast('That file is too large to import (30 MB max).','err');return}
  let shown=false;
  try{
   Prog.show('Importing CSV','Reading file…');shown=true;Prog.set(5);await paint();
@@ -1952,7 +1988,8 @@ $('#impFile').addEventListener('change',async e=>{
   let res;try{res=csvToRows(txt)}catch(x){console.error(x);res={error:'That file could not be read as CSV.'}}
   if(res.error){Prog.end(false);shown=false;toast(res.error,'err');return}
   if(!res.list.length){Prog.end(false);shown=false;toast('No valid entries found — each row needs a name and gender','err');return}
-  Prog.set(50,'Checking for duplicates…');await paint();
+  if(res.list.length>20000){Prog.end(false);shown=false;toast('Too many rows to import (20,000 max).','err');return}
+   Prog.set(50,'Checking for duplicates…');await paint();
   const inFile=mergeRows([],res.list);
   let mode='replace';
   if(rows.length){
@@ -2155,7 +2192,7 @@ function tickIdle(){
  $$('#istat').textContent=n?`${n} ${n===1?'entry':'entries'}`+(pend?` · ${pend} without signature`:''):'No entries yet';
 }
 function showIdle(force){
- if(idle.open||(!force&&tour.open))return;
+ if(idle.open||(!force&&tour.open))return;lockNow();
  tickIdle();shownAt=Date.now();idle.showModal();clearInterval(clockT);clockT=setInterval(tickIdle,1000);
 }
 function hideIdle(){if(idle.open)idle.close()}
@@ -2169,17 +2206,52 @@ addEventListener('storage',e=>{if(e.key===IMIN||e.key===ION)loadIdle()});
 /* settings dialog */
 const setd=$$('#setd'),iOn=$$('#idleOn'),iMin=$$('#idleMin');
 const BOOTKEY='nstw-boot-title',DEF_BOOT='2026 National Science Technology and Innovation Week',bIn=$$('#bootTitle');
-$$('#set').onclick=()=>{try{bIn.value=localStorage.getItem(BOOTKEY)||DEF_BOOT}catch(e){bIn.value=DEF_BOOT}iOn.checked=idleOn;iMin.value=idleMin;iMin.disabled=!idleOn;iMin.classList.remove('bad');$$('#eIdle').textContent='';setd.showModal();iMin.focus()};
+const APPKEY='nstw-app-title',DEF_APP='NSTW Attendance Sheet',aIn=$$('#appTitle');
+const applyApp=()=>{let t=DEF_APP;try{t=(localStorage.getItem(APPKEY)||'').trim()||DEF_APP}catch(e){}document.title=t;const el=document.querySelector('.iapp');if(el)el.textContent=t};applyApp();
+$$('#set').onclick=async()=>{if(needPin()&&!(await askPin('Enter the admin PIN to open Settings.')))return;$$('#pinNew').value='';$$('#ePinSet').textContent='';$$('#pinRemove').hidden=!pinSet();try{aIn.value=localStorage.getItem(APPKEY)||DEF_APP}catch(e){aIn.value=DEF_APP}try{bIn.value=localStorage.getItem(BOOTKEY)||DEF_BOOT}catch(e){bIn.value=DEF_BOOT}iOn.checked=idleOn;iMin.value=idleMin;iMin.disabled=!idleOn;iMin.classList.remove('bad');$$('#eIdle').textContent='';setd.showModal();iMin.focus()};
 iOn.onchange=()=>{iMin.disabled=!iOn.checked};
 $$('#setNo').onclick=()=>setd.close();
+$$('#pinRemove').onclick=()=>{try{localStorage.removeItem(PINKEY);localStorage.removeItem(LOCKKEY)}catch(x){}$$('#pinRemove').hidden=true;$$('#pinNew').value='';toast('Admin PIN removed','ok')};
+/* ---- optional admin PIN (deters casual access at a shared kiosk; it is not encryption) ---- */
+var PINKEY='nstw-pin',LOCKKEY='nstw-pin-lock',unlocked=false,pinFails=0;
+function pinSet(){try{return !!localStorage.getItem(PINKEY)}catch(e){return false}}
+function needPin(){return pinSet()&&!unlocked}
+window.needPin=needPin;window.askPin=askPin;window.lockNow=lockNow;
+function lockNow(){unlocked=false;if(pinSet()&&!$$('#p-sum').hidden)tab('att')}
+function randSalt(){const a=new Uint8Array(12);if(window.crypto&&crypto.getRandomValues)crypto.getRandomValues(a);else a.forEach((_,i)=>a[i]=Math.random()*256);return [...a].map(b=>b.toString(16).padStart(2,'0')).join('')}
+async function hashPin(pin,salt){
+ const data=new TextEncoder().encode(salt+':'+pin);
+ try{if(window.crypto&&crypto.subtle){const h=await crypto.subtle.digest('SHA-256',data);return [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('')}}catch(e){}
+ let a=2166136261;for(const c of data){a^=c;a=Math.imul(a,16777619)>>>0}return 'f'+a.toString(16);
+}
+function askPin(msg){return new Promise(res=>{
+ const d=$$('#pind'),i=$$('#pinIn'),er=$$('#ePin');let done=false;
+ $$('#pinm').textContent=msg||'Enter the admin PIN to continue.';i.value='';er.textContent='';d.showModal();i.focus();
+ const fin=v=>{if(done)return;done=true;if(d.open)d.close();res(v)};
+ const attempt=async()=>{
+  let until=0;try{until=+localStorage.getItem(LOCKKEY)||0}catch(x){}
+  if(Date.now()<until){er.textContent='Too many attempts. Try again in '+Math.ceil((until-Date.now())/1000)+' seconds.';return}
+  let st='';try{st=localStorage.getItem(PINKEY)||''}catch(x){}
+  const [salt,hash]=st.split(':');
+  if(salt&&await hashPin(i.value,salt)===hash){pinFails=0;unlocked=true;fin(true);return}
+  i.value='';i.focus();pinFails++;
+  if(pinFails>=5){pinFails=0;try{localStorage.setItem(LOCKKEY,String(Date.now()+60000))}catch(x){}er.textContent='Too many attempts. Locked for 60 seconds.'}
+  else er.textContent='Incorrect PIN.';
+ };
+ $$('#pinYes').onclick=attempt;$$('#pinNo').onclick=()=>fin(false);d.oncancel=()=>fin(false);
+ i.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();attempt()}};
+})}
 $$('#idlePrev').onclick=()=>showIdle(true);
 iMin.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$$('#setYes').click()}});
-$$('#setYes').onclick=()=>{
- const on=iOn.checked,v=Number(iMin.value);
+$$('#setYes').onclick=async()=>{
+ const on=iOn.checked,v=Number(iMin.value),np=$$('#pinNew').value.trim();
  if(on&&!(Number.isInteger(v)&&v>=1&&v<=240)){$$('#eIdle').textContent='Enter a whole number from 1 to 240.';iMin.classList.add('bad');iMin.focus();return}
+ if(np&&!/^\d{4,8}$/.test(np)){$$('#ePinSet').textContent='The PIN must be 4 to 8 digits.';$$('#pinNew').focus();return}
+ if(np){const salt=randSalt();try{localStorage.setItem(PINKEY,salt+':'+await hashPin(np,salt));localStorage.removeItem(LOCKKEY)}catch(x){$$('#ePinSet').textContent='Could not save the PIN on this browser.';return}unlocked=true}
  if(on)idleMin=v;idleOn=on;
- try{localStorage.setItem(IMIN,String(idleMin));localStorage.setItem(ION,on?'1':'0');const bt=bIn.value.replace(/\s+/g,' ').trim();if(bt&&bt!==DEF_BOOT)localStorage.setItem(BOOTKEY,bt);else localStorage.removeItem(BOOTKEY)}catch(e){}
- setd.close();last=Date.now();
+ try{localStorage.setItem(IMIN,String(idleMin));localStorage.setItem(ION,on?'1':'0');const at=aIn.value.replace(/\s+/g,' ').trim();if(at&&at!==DEF_APP)localStorage.setItem(APPKEY,at);else localStorage.removeItem(APPKEY);const bt=bIn.value.replace(/\s+/g,' ').trim();if(bt&&bt!==DEF_BOOT)localStorage.setItem(BOOTKEY,bt);else localStorage.removeItem(BOOTKEY)}catch(e){}
+ setd.close();applyApp();last=Date.now();
+ if(np){toast('Admin PIN saved. The Summary tab is now protected.','ok');return}
  toast(on?`Idle screen will appear after ${idleMin} ${idleMin===1?'minute':'minutes'} of inactivity`:'Idle screen turned off','ok');
 };
 
